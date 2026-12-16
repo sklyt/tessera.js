@@ -1457,6 +1457,7 @@ export function loadRendererSea({ assetGetterSync = null } = {}) {
     const nodeAssetName = path.posix.join('prebuilds', platformTag, 'renderer.node');
     const dllAssetName1 = process.platform === 'win32' ? path.posix.join('prebuilds', platformTag, 'glfw3.dll') : null;
     const dllAssetName2 = process.platform === 'win32' ? path.posix.join('prebuilds', platformTag, 'raylib.dll') : null;
+    const sharedLibraryAssetName = process.platform === 'linux' ? path.posix.join('prebuilds', platformTag, 'libraylib.so.620') : null;
 
 
     // get assets
@@ -1476,7 +1477,18 @@ export function loadRendererSea({ assetGetterSync = null } = {}) {
     writeFileAtomicSync(nodeDest, nodeBuf);
     try { fs.chmodSync(nodeDest, 0o755); } catch (e) { /* ignore */ }
 
-    // extract dll if present and prepend to PATH/LD...
+    if (sharedLibraryAssetName) {
+        const sharedLibraryAsset = getter(sharedLibraryAssetName);
+        if (!sharedLibraryAsset) {
+            throw new Error(`Embedded asset not found: ${sharedLibraryAssetName}`);
+        }
+        writeFileAtomicSync(
+            path.join(tempDir, path.posix.basename(sharedLibraryAssetName)),
+            bufferFromAsset(sharedLibraryAsset)
+        );
+    }
+
+    // Extract Windows DLLs and add them to the library search path.
     if (dllAssetName1) {
         const dllAsset = getter(dllAssetName1);
         const dllAsset2 = getter(dllAssetName2);
@@ -1503,8 +1515,7 @@ export function loadRendererSea({ assetGetterSync = null } = {}) {
             // Not fatal but warn (dependent DLL missing)
             console.warn(`Warning: embedded DLL not found: ${dllAssetName2}`);
         }
-    } else {
-        // On linux/darwin we still add tempDir to dynamic loader search paths as a best-effort
+    } else if (process.platform === 'darwin') {
         prependPathForLibraries(tempDir);
     }
 
